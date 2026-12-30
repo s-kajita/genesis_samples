@@ -5,7 +5,7 @@ import matplotlib.pyplot as plt
 
 # 連続ジャンプのための境界条件
 Ttrans = 1.0
-Tjump = 0.1
+Tjump = 0.05
 Tsup  = 0.4
 Gacc = 9.8    # m/s^2
 Vz = Gacc*Tjump/2.0   # liftoff speed

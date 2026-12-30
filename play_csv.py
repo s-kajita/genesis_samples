@@ -1,6 +1,13 @@
+import os
 import numpy as np
 import genesis as gs
 import sys
+from collections import deque     # dequeはリングバッファ
+import matplotlib.pyplot as plt
+
+if len(sys.argv) == 1:
+    print(f"Usage: {os.path.basename(__file__)} pattern_name.csv")
+    sys.exit(0)
 
 fname = f"patterns/{sys.argv[1]}"
 print("Pattern file: ",fname)
@@ -48,7 +55,7 @@ robot = scene.add_entity(
 
 # シーンの構築
 scene.build()
-robot.set_dofs_armature([0]*6+[0.01]*22)
+#robot.set_dofs_armature([0]*6+[0.01]*22)
 
 base_link = robot.get_link("base_link")
 r_foot = robot.get_link("r_foot")
@@ -105,37 +112,65 @@ right_quat = np.array([1.0, 0.0, 0.0, 0.0])
 q_init = robot.get_qpos().clone()
 
 ############ 制御ゲインの設定 ############
-# 位置ゲインの設定
-robot.set_dofs_kp(
-    kp             = [25.0]*22,
-    dofs_idx_local = leg_dofs,
-)
-# 速度ゲインの設定
-robot.set_dofs_kv(
-    kv             = [0.5]*22,
-    dofs_idx_local = leg_dofs,
-)
+kp = 20.0
+kd = 0.8
+armature = 0.02
 
+# 位置ゲインの設定
+robot.set_dofs_kp( kp, leg_dofs)
+# 速度ゲインの設定
+robot.set_dofs_kv( kd, leg_dofs)
+# armatureの設定
+robot.set_dofs_armature(armature, leg_dofs)
 
 #------------------- 動力学シミュレーション ---------------------
 print("Dynamic simulation")
 
+MAX_LOG_SIZE = 1000
+simT = deque([],maxlen=MAX_LOG_SIZE)
+dofs_log = deque([],maxlen=MAX_LOG_SIZE)
+
 #camera.start_recording()
 base_q = np.array([0.,0.,0., 0.,0.,0.])
 
-for i,q in enumerate(q_pattern):
-    full_q = np.concatenate([base_q,q[joint2robot]])
+for i,qref in enumerate(q_pattern):
+    simT.append(i*Dtime)
+    dofs_log.append(robot.get_dofs_position(leg_dofs).tolist())
+
+    full_q = np.concatenate([base_q,qref[joint2robot]])
     robot.control_dofs_position(full_q)
     scene.step()
     # 動画のフレームを記録
     #if i % 3 == 0:
     #    camera.render()
+
+
 for n in range(50):
     scene.step()
     # 動画のフレームを記録
     #if n % 3 == 0:
     #    camera.render()
 
-input("Press Enter to exit...")
+#input("Press Enter to exit...")
 
+
+plt_idx = [1]
+plt_names = [joint_names[n] for n in plt_idx]
+dofs_data = np.array(dofs_log)
+pattern_data = np.array(q_pattern)
+
+#================ show graph =======================
+plt.figure()
+#plt.subplot(211)
+plt.plot(simT,np.rad2deg(dofs_data[:,plt_idx]))
+plt.plot(simT,np.rad2deg(pattern_data[:-1,plt_idx]),'--')
+plt.ylabel('[deg]')
+plt.xlabel('time [s]')
+plt.title(f"{os.path.basename(__file__)}  kp={kp},kd={kd},armature={armature}")
+plt.legend(plt_names)
+
+#================ finish =======================
+plt.show(block=False)
+input('Hit enter to close figs')
+plt.close("all")
 
